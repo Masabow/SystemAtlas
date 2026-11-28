@@ -4,11 +4,11 @@ Markdown で業務フローとシステム機能を管理するローカルア�
 
 ## 起動
 
-Node.js 24 以降が必要です。Node.js 24.22.3 と pnpm 11.25.0 で動作を確認しています。
+Node.js 24 以降が必要です。Node.js に付属する npm を使います。
 
 ```powershell
-pnpm install --frozen-lockfile
-pnpm dev
+npm ci
+npm run dev
 ```
 
 [http://127.0.0.1:5173/](http://127.0.0.1:5173/) を開きます。既定で `data/` のサンプルを読み込みます。別の設計フォルダを使う場合は、起動前に PowerShell で `$env:ATLAS_DATA_DIR = 'C:\path\to\design'` を設定してください。ファイルを編集したら、画面の「ファイルを再読込」を押します。
@@ -26,10 +26,10 @@ pnpm dev
 ## 検証とビルド
 
 ```powershell
-pnpm validate
-pnpm test
-pnpm build
-pnpm preview
+npm run validate
+npm test
+npm run build
+npm run preview
 ```
 
 `validate` は業務 Markdown の構成と機能リンクの記法を検証します。ビルドを試す場合は、`preview` が表示したローカル URL を開いてください。閲覧時のファイル読込には Node.js が必要です。
@@ -41,7 +41,7 @@ Atlas とは別の Node.js プロセスで動きます。ローカルの試験�
 
 ```powershell
 $env:INVENTORY_DEMO_TOKEN = 'sample-local'
-pnpm sample:inventory
+npm run sample:inventory
 ```
 
 別の PowerShell から次の要求を送ると、初回は 201、同じ要求の再送では 200 と同じ引当番号を返します。
@@ -83,7 +83,7 @@ transitions:
 
 データの定義は `data/データ/` に置きます。Markdown 冒頭の YAML に `id`、`name`、所有システム `system` を指定します。`representations` の各 `fields` では論理項目名をDB列名または JSON Pointer に対応付けます。
 
-機能 Markdown の `atlas-crud` ブロックに `dataId`、`operation`（`create`、`read`、`update`、`delete`）、任意の `note` をリストで記載します。「データ」ページの逆引きはこの記述から生成します。`pnpm validate` でデータIDと記法を検証できます。
+機能 Markdown の `atlas-crud` ブロックに `dataId`、`operation`（`create`、`read`、`update`、`delete`）、任意の `note` をリストで記載します。「データ」ページの逆引きはこの記述から生成します。`npm run validate` でデータIDと記法を検証できます。
 
 - [出荷依頼のデータ定義](data/データ/システムA/出荷依頼.md)
 - [出荷結果反映の CRUD](data/システム/システムA/出荷管理/出荷結果反映.md)
