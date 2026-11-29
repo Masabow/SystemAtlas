@@ -1,4 +1,5 @@
 import { parse } from 'yaml'
+import { parseSourceReference } from '../source-reference.ts'
 
 export interface AtlasFlow {
   steps: { id: string; label: string; featureId?: string; implementation?: string; type?: 'decision' }[]
@@ -16,8 +17,7 @@ export function parseAtlasFlow(source: string): AtlasFlow {
     if (!step || !validId(step.id) || typeof step.label !== 'string' || !step.label.trim() ||
         (step.featureId !== undefined && !validId(step.featureId)) ||
         (step.implementation !== undefined && (typeof step.implementation !== 'string' ||
-          !/^\/(?:samples|tests)\/[\w./-]+\.ts$/.test(step.implementation) ||
-          step.implementation.split('/').some(part => part === '..' || part === '.'))) ||
+          !parseSourceReference(step.implementation))) ||
         (step.type !== undefined && step.type !== 'decision') || ids.has(step.id)) {
       throw new Error('ステップの ID・ラベル・種別を確認してください')
     }

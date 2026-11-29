@@ -1,10 +1,15 @@
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { pathToFileURL } from 'node:url'
 import { defineConfig } from 'vite'
-import { dataDirectory } from './src/server/data-directory.ts'
-import { loadFlows } from './src/server/flows.ts'
+import { resolveDataDirectory } from './src/server/data-directory.ts'
+import { loadFlows, type FlowResponse } from './src/server/flows.ts'
+import { markdownApi } from './src/server/markdown-api.ts'
 
-async function flowApi(request: IncomingMessage, response: ServerResponse, next: () => void) {
+const projectUrl = pathToFileURL(process.cwd())
+const sourceBaseUrl = `vscode://file${projectUrl.pathname.replace(/\/$/, '')}`
+
+async function flowApi(dataDirectory: string, request: IncomingMessage, response: ServerResponse, next: () => void) {
   const path = request.url?.split('?')[0]
   const sampleSources = ['/samples/inventory/reserve.ts', '/samples/inventory/server.ts', '/tests/inventory.test.ts',
     '/samples/shipping/system-a.ts', '/samples/shipping/system-b.ts', '/tests/shipping.test.ts']
@@ -26,7 +31,8 @@ async function flowApi(request: IncomingMessage, response: ServerResponse, next:
     return
   }
   try {
-    response.end(JSON.stringify(await loadFlows(dataDirectory)))
+    const flows: FlowResponse = { ...await loadFlows(dataDirectory), sourceBaseUrl }
+    response.end(JSON.stringify(flows))
   } catch (error) {
     console.error(error)
     response.statusCode = 500
@@ -34,12 +40,18 @@ async function flowApi(request: IncomingMessage, response: ServerResponse, next:
   }
 }
 
+function atlasMiddleware(dataDirectory: string) {
+  return (request: IncomingMessage, response: ServerResponse, next: () => void) => {
+    void markdownApi(dataDirectory, request, response, () => { void flowApi(dataDirectory, request, response, next) })
+  }
+}
+
 export default defineConfig({
   appType: 'mpa',
-  build: { rollupOptions: { input: ['index.html', 'workflow.html', 'feature.html', 'data.html'] } },
+  build: { rollupOptions: { input: ['index.html', 'workflow.html', 'system.html', 'feature.html', 'data.html'] } },
   plugins: [{
     name: 'system-atlas-source-files',
-    configureServer(server) { server.middlewares.use(flowApi) },
-    configurePreviewServer(server) { server.middlewares.use(flowApi) },
+    configureServer(server) { server.middlewares.use(atlasMiddleware(resolveDataDirectory('example_data'))) },
+    configurePreviewServer(server) { server.middlewares.use(atlasMiddleware(resolveDataDirectory())) },
   }],
 })

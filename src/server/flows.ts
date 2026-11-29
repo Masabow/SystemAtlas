@@ -13,17 +13,21 @@ export interface Workflow {
 export interface FlowLibrary {
   warnings: string[]
   workflows: Workflow[]
+  systems: string[]
   features: Record<string, { id: string; name: string; system: string }>
-  data: Record<string, DataDefinition>
+  data: Record<string, DataDefinition & { file: string }>
   crud: (CrudOperation & { featureFile: string })[]
   documents: Record<string, string>
   featureFlows: Record<string, Workflow>
   calls: { from: string; to: string; href: string }[]
 }
 
+export type FlowResponse = FlowLibrary & { sourceBaseUrl: string }
+
 export async function loadFlows(root: string): Promise<FlowLibrary> {
   const base = await realpath(root)
-  const library: FlowLibrary = { warnings: [], workflows: [], features: {}, data: {}, crud: [], documents: {}, featureFlows: {}, calls: [] }
+  const library: FlowLibrary = { warnings: [], workflows: [], systems: [], features: {}, data: {}, crud: [], documents: {}, featureFlows: {}, calls: [] }
+  const systems = new Set<string>()
 
   async function scan(folder: string) {
     const entries = await readdir(join(root, folder), { withFileTypes: true })
@@ -33,14 +37,18 @@ export async function loadFlows(root: string): Promise<FlowLibrary> {
         const path = resolve(base, file)
         if (entry.isSymbolicLink() && await realpath(path) !== path) continue
         const info = entry.isSymbolicLink() ? await stat(path) : entry
-        if (info.isDirectory()) { await scan(file); continue }
+        if (info.isDirectory()) {
+          if (folder === 'システム') systems.add(entry.name)
+          await scan(file)
+          continue
+        }
         if (!info.isFile() || !/\.md$/i.test(file)) continue
         const body = await readFile(join(root, file), 'utf8')
         if (folder.split('/')[0] === 'データ') {
           try {
             const definition = parseData(body)
             if (Object.hasOwn(library.data, definition.id)) throw new Error('データ ID が重複しています: ' + definition.id)
-            Object.defineProperty(library.data, definition.id, { value: definition, enumerable: true })
+            Object.defineProperty(library.data, definition.id, { value: { ...definition, file }, enumerable: true })
           } catch (error) { library.warnings.push(file + ': ' + (error as Error).message) }
           continue
         }
@@ -88,14 +96,16 @@ export async function loadFlows(root: string): Promise<FlowLibrary> {
     }
   }
 
-  await scan('業務')
-  // A workflow may consist entirely of manual steps.
-  try { await scan('システム') } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  for (const folder of ['業務', 'システム', 'データ']) {
+    try {
+      const path = join(base, folder)
+      if (await realpath(path) === path) await scan(folder)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
   }
-  try { await scan('データ') } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-  }
+  for (const entry of [...Object.values(library.features), ...Object.values(library.data)]) systems.add(entry.system)
+  library.systems = [...systems].sort((a, b) => a.localeCompare(b, 'ja'))
   for (const operation of library.crud) {
     if (operation.step && !library.featureFlows[operation.featureFile]?.atlas.steps.some(step => step.id === operation.step)) {
       library.warnings.push(operation.featureFile + ': データ操作のステップ ID が見つかりません: ' + operation.step)

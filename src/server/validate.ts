@@ -1,8 +1,8 @@
-import { dataDirectory } from './data-directory.ts'
+import { resolveDataDirectory } from './data-directory.ts'
 import { loadFlows } from './flows.ts'
 
 try {
-  const library = await loadFlows(dataDirectory)
+  const library = await loadFlows(resolveDataDirectory())
   for (const warning of library.warnings) console.error(warning)
   if (library.warnings.length) process.exitCode = 1
   console.log(`業務 ${library.workflows.length} 件 / 機能文書 ${Object.keys(library.documents).length} 件`)

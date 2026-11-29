@@ -13,7 +13,7 @@ main { padding: 18px 24px 24px; }
 .toolbar label { display: flex; align-items: center; gap: 8px; }
 .toolbar output { margin-left: auto; color: #485a72; font-variant-numeric: tabular-nums; }
 .modes { display: flex; gap: 5px; padding: 4px; background: #e0e7f1; border-radius: 9px; }
-button, select {
+button, select, input {
   background: #fff; border: 1px solid #aebcd0; border-radius: 6px;
   color: #14243c; font: inherit; padding: 6px 11px;
 }
@@ -73,3 +73,42 @@ aside article img { max-width: 100%; }
 .data-details :is(th, td) { border: 1px solid #cbd6e4; padding: 6px 12px; text-align: left; }
 
 .atlas-crud { display: block; margin-top: 4px; padding: 2px 6px; background: #e7f1f5; color: #19485a; border-radius: 4px; overflow-wrap: anywhere; }
+
+.markdown-editor {
+  width: min(900px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 20px;
+  border: 1px solid #cbd6e4;
+  border-radius: 12px;
+  color: inherit;
+}
+.markdown-editor::backdrop { background: #15263f80; }
+.markdown-editor .editor-path { margin: 0 0 12px; color: #485a72; overflow-wrap: anywhere; }
+.markdown-editor textarea {
+  display: block;
+  width: 100%;
+  height: min(56dvh, 480px);
+  min-height: 7rem;
+  padding: 12px;
+  resize: vertical;
+  border: 1px solid #aebcd0;
+  border-radius: 6px;
+  background: #f6f8fc;
+  color: inherit;
+  font: 14px/1.6 Consolas, "Yu Gothic UI", monospace;
+}
+.editor-error { color: #a32734; }
+.editor-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.editor-actions button[type="submit"] { background: #134b84; color: #fff; border-color: #134b84; }
+.editor-actions button:disabled { cursor: default; opacity: .55; }
+.catalogue-dialog { width: min(480px, calc(100vw - 24px)); }
+.catalogue-fields { display: grid; gap: 12px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.catalogue-fields label { display: grid; gap: 4px; }
+.catalogue-dialog .delete-action { background: #a32734; border-color: #a32734; }
+.system-list { margin: 0; padding: 0; list-style: none; }
+.system-list li { display: flex; align-items: start; flex-wrap: wrap; gap: 12px; padding: 12px 0; border-bottom: 1px solid #cbd6e4; }
+.system-list strong { flex: 1 1 160px; }
+.system-list li > :is(details, span) { flex: 1 1 110px; overflow-wrap: anywhere; }
+.system-list details a { display: block; margin-top: 4px; }
+.catalogue-notice { overflow-wrap: anywhere; }
+.item-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }

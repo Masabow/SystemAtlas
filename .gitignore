@@ -1,6 +1,7 @@
 node_modules/
 .pnpm-store/
 dist/
+.atlas-archive/
 *.local
 .env
 .env.*
