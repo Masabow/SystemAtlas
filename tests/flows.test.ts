@@ -1,6 +1,51 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { loadFlows, parseWorkflow } from '../src/server/flows.ts'
+import { flowResponse, loadFlows, parseWorkflow } from '../src/server/flows.ts'
+import { parseAtlasFlow } from '../src/server/atlas-flow.ts'
+import { externalCalls } from '../src/ui/external-calls.ts'
+import { dataSourceLink } from '../src/source-reference.ts'
+
+test('業務カードは同一システムと間接呼び出しを除外し、直接連携する機能を重複なく表示する', () => {
+  const features = Object.fromEntries(['a', 'local', 'b', 'c', 'indirect'].map(id =>
+    [id, { id, name: id, system: ['a', 'local'].includes(id) ? 'A' : 'B' }]))
+  const calls = [['a', 'local'], ['a', 'b'], ['a', 'c'], ['a', 'b'], ['b', 'indirect']]
+    .map(([from, to]) => ({ from, to, href: to }))
+  assert.deepEqual([...externalCalls('a', { features, calls })], [
+    ['B', [{ file: 'b', name: 'b' }, { file: 'c', name: 'c' }]],
+  ])
+})
+
+test('操作名を機能リンクに任せ、操作説明と個々の分岐条件を保持する', () => {
+  const flow = {
+    steps: [{ id: 'check', featurePath: '../システム/システムA/確認.md', description: '処理の説明' }, { id: 'end', label: '完了' }],
+    transitions: [{ from: 'check', to: 'end', label: '成功', description: '結果が正常である' }],
+  }
+  assert.deepEqual(parseAtlasFlow(JSON.stringify(flow)), flow)
+  assert.throws(() => parseAtlasFlow(JSON.stringify({ ...flow, steps: [{ id: 'check' }] })), /ラベル/)
+  assert.throws(() => parseAtlasFlow(JSON.stringify({ ...flow, transitions: [{ ...flow.transitions[0], description: 1 }] })), /説明/)
+})
+
+test('実装リンクは任意の設計フォルダから相対パスを解決し、行番号付きのソースだけを開く', () => {
+  const base = 'vscode://file/C:/work/design'
+  const file = 'データ/システムA/定義.md'
+  assert.equal(dataSourceLink('../../../src/repository.ts#L26', file, base), 'vscode://file/C:/work/src/repository.ts:26:1')
+  assert.equal(dataSourceLink('../../../db/ddl.sql#L100', file, base), 'vscode://file/C:/work/db/ddl.sql:100:1')
+  for (const href of ['https://example.com/a.sql#L1', '../../../db/a.sql', '../../../db/a.sql#L0',
+    '../../../db/a.md#L1', '../../../db/a.sql?x=1#L1', '..\\db\\a.sql#L1']) {
+    assert.equal(dataSourceLink(href, file, base), undefined)
+  }
+})
+
+test('リモートのフロー応答にホストの作業パスを含めない', async () => {
+  const library = await loadFlows('example_data')
+  const local = flowResponse(library, false, 'vscode://file/C:/project', 'vscode://file/C:/design')
+  assert.equal(local.sourceBaseUrl, 'vscode://file/C:/project')
+  assert.equal(local.dataBaseUrl, 'vscode://file/C:/design')
+  const remote = flowResponse(library, true, 'vscode://file/C:/project', 'vscode://file/C:/design')
+  assert.equal(Object.hasOwn(remote, 'sourceBaseUrl'), false)
+  assert.equal(Object.hasOwn(remote, 'dataBaseUrl'), false)
+  assert.deepEqual(remote.documents, library.documents)
+})
 
 test('別業務の異なるステップが同じ機能文書を参照する', async () => {
   const library = await loadFlows('example_data')

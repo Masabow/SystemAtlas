@@ -22,7 +22,14 @@ export interface FlowLibrary {
   calls: { from: string; to: string; href: string }[]
 }
 
-export type FlowResponse = FlowLibrary & { sourceBaseUrl: string }
+export type FlowResponse = FlowLibrary & (
+  { readOnly: true; sourceBaseUrl?: never; dataBaseUrl?: never } |
+  { readOnly: false; sourceBaseUrl: string; dataBaseUrl: string }
+)
+
+export function flowResponse(library: FlowLibrary, readOnly: boolean, sourceBaseUrl: string, dataBaseUrl: string): FlowResponse {
+  return readOnly ? { ...library, readOnly } : { ...library, readOnly, sourceBaseUrl, dataBaseUrl }
+}
 
 export async function loadFlows(root: string): Promise<FlowLibrary> {
   const base = await realpath(root)
@@ -118,6 +125,12 @@ export async function loadFlows(root: string): Promise<FlowLibrary> {
   const paths = new Map(Object.entries(library.features).map(([file, feature]) => [feature.id, file]))
   for (const flow of [...library.workflows, ...Object.values(library.featureFlows)]) {
     for (const step of flow.atlas.steps) {
+      if (step.featurePath) {
+        const file = posix.join(posix.dirname(flow.file), step.featurePath)
+        if (!Object.hasOwn(library.documents, file)) library.warnings.push(`${flow.file}: 参照先の機能文書が見つかりません: ${step.featurePath}`)
+        else flow.links.push({ step: step.id, file })
+        continue
+      }
       if (!step.featureId) continue
       const file = paths.get(step.featureId)
       if (!file) library.warnings.push(flow.file + ': 未登録の機能 ID ' + step.featureId)
