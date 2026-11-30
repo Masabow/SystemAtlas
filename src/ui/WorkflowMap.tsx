@@ -1,4 +1,6 @@
 import { AtlasDiagram } from './AtlasDiagram.tsx'
+import { stepTitle } from './step-title.ts'
+import { externalCalls } from './external-calls.ts'
 import { CatalogueDialog } from './CatalogueDialog.tsx'
 import { MarkdownEditor } from './MarkdownEditor.tsx'
 import remarkGfm from 'remark-gfm'
@@ -6,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import type { FlowResponse, Workflow } from '../server/flows.ts'
 import { itemLabels, type CatalogueAction, type CatalogueResult } from '../catalogue.ts'
-import { parseSourceReference } from '../source-reference.ts'
+import { dataSourceLink, parseSourceReference } from '../source-reference.ts'
 import './styles.css'
 
 const params = new URLSearchParams(location.search)
@@ -22,7 +24,8 @@ function pageUrl(page: 'workflow' | 'feature' | 'data', file: string, step = '')
   return '/' + page + '.html?' + query
 }
 
-function sourceLink(reference: string, baseUrl: string) {
+function sourceLink(reference: string, baseUrl: string | undefined) {
+  if (!baseUrl) return
   const source = parseSourceReference(reference)
   if (!source) return
   const line = source.line ? ':' + source.line : ''
@@ -32,7 +35,7 @@ function sourceLink(reference: string, baseUrl: string) {
   }
 }
 
-function markdownSourceLink(href: string, file: string, baseUrl: string) {
+function markdownSourceLink(href: string, file: string, baseUrl: string | undefined) {
   if (!/^(?:\/(?:samples|tests)\/|\.{1,2}\/)/.test(href)) return
   const documentPath = file.split('/').map(encodeURIComponent).join('/')
   const url = new URL(href, `${location.origin}/data/${documentPath}`)
@@ -79,11 +82,14 @@ export default function WorkflowMap() {
   const flow = library?.workflows.find(item => item.file === pageFile) ?? library?.workflows[0]
   const featureFile = featureMode ? pageFile || Object.keys(library?.documents ?? {})[0] : undefined
   const current = featureMode ? (featureFile ? library?.featureFlows[featureFile] : undefined) : flow
-  const implementationPath = current?.atlas.steps.find(item => item.id === step)?.implementation
+  const selectedStep = current?.atlas.steps.find(item => item.id === step)
+  const implementationPath = selectedStep?.implementation
   const implementation = implementationPath && library && sourceLink(implementationPath, library.sourceBaseUrl)
   const linkFor = (id: string) => current?.links.find(link => link.step === id)?.file
   const target = linkFor(step) ?? featureFile
+  const outgoing = current?.atlas.transitions.filter(edge => edge.from === step) ?? []
   const detail = target && library?.documents[target]
+  const partners = !featureMode && target && library ? [...externalCalls(target, library)] : []
   const missing = !!library && !!pageFile && (featureMode ? !Object.hasOwn(library.documents, pageFile) : flow?.file !== pageFile)
 
   const dataId = dataMode ? pageFile || Object.keys(library?.data ?? {})[0] : undefined
@@ -151,8 +157,8 @@ export default function WorkflowMap() {
           </select></label> : flow && <label>業務フロー<select value={flow.file} onChange={e => location.assign(pageUrl('workflow', e.target.value))}>
           {library.workflows.map(item => <option key={item.file} value={item.file}>{item.title}</option>)}
         </select></label>}
-          <button onClick={() => setCatalogue({ mode: 'add', kind: pageKind })}>{itemLabels[pageKind]}を追加</button>
-          {pageKind === 'workflow' && !missing && flow && <>
+          {library.readOnly ? <span>閲覧専用</span> : <button onClick={() => setCatalogue({ mode: 'add', kind: pageKind })}>{itemLabels[pageKind]}を追加</button>}
+          {!library.readOnly && pageKind === 'workflow' && !missing && flow && <>
             <button onClick={() => setEditing(flow.file)}>業務フローを編集</button>
             <button onClick={() => setCatalogue({ mode: 'remove', kind: 'workflow', file: flow.file, label: flow.title })}>業務を削除</button>
           </>}
@@ -169,21 +175,27 @@ export default function WorkflowMap() {
                   <a key={file} href={pageUrl('feature', file)}>{library.features[file]?.name ?? file.split('/').at(-1)}</a>)}</details> : <span>機能 0件</span>}
                 {data.length ? <details><summary>データ {data.length}件</summary>{data.map(item =>
                   <a key={item.id} href={pageUrl('data', item.id)}>{item.name}</a>)}</details> : <span>データ 0件</span>}
-                <button aria-label={`${system}を削除`} onClick={() => setCatalogue({
+                {!library.readOnly && <button aria-label={`${system}を削除`} onClick={() => setCatalogue({
                   mode: 'remove', kind: 'system', file: `システム/${system}`, label: system,
-                })}>削除</button>
+                })}>削除</button>}
               </li>
             })}
           </ul> : <p>システムは未登録です。</p>}
         </section> : dataMode ? <section className="diagram data-details">
           {definition ? <>
-            <div className="item-actions">
+            {!library.readOnly && <div className="item-actions">
               <button onClick={() => setEditing(definition.file)}>Markdown を編集</button>
               <button onClick={() => setCatalogue({ mode: 'remove', kind: 'data', file: definition.file, label: definition.name,
                 referenced: library.crud.some(item => item.dataId === definition.id) })}>データを削除</button>
-            </div>
+            </div>}
             <p>{definition.system} › <code>{definition.id}</code></p>
-            <Markdown remarkPlugins={[remarkGfm]}>{definition.body}</Markdown>
+            <Markdown remarkPlugins={[remarkGfm]} components={{
+              a: ({ href, children }) => {
+                const source = href && library.dataBaseUrl && dataSourceLink(href, definition.file, library.dataBaseUrl)
+                if (source) return <a href={source} title="VS Code で開く">{children}</a>
+                return <a href={href}>{children}</a>
+              },
+            }}>{definition.body}</Markdown>
             {Object.keys(definition.fields).length > 0 && <section>
               <h2>論理項目</h2>
               <table><thead><tr><th>項目名</th><th>型</th><th>備考</th></tr></thead>
@@ -208,12 +220,28 @@ export default function WorkflowMap() {
             : current ? renderDiagram(current)
               : <section className="diagram"><p>フローは未登録です。</p></section>}
           <aside aria-label="機能詳細">
+            {!missing && current && selectedStep && <section>
+              <h2>選択した操作</h2>
+              <p className="description">{selectedStep.label ?? stepTitle(selectedStep, current, library)}</p>
+              {selectedStep.description && <p className="description">{selectedStep.description}</p>}
+              {partners.length > 0 && <><h3>この機能の直接連携先</h3>
+                <p>条件によって呼び出す機能も含みます。</p>
+                <ul>{partners.map(([system, targets]) => <li key={system}><strong>{system}</strong>
+                  <ul>{targets.map(t => <li key={t.file}><a href={pageUrl('feature', t.file)}>{t.name}</a></li>)}</ul>
+                </li>)}</ul></>}
+              {outgoing.some(edge => edge.label || edge.description) && <><h3>遷移条件</h3><ul>{outgoing.map((edge, index) => {
+                const next = current.atlas.steps.find(item => item.id === edge.to)
+                return <li key={index}><strong>{edge.label ?? '次へ'}</strong> → {next ? stepTitle(next, current, library) : edge.to}
+                  {edge.description && <p className="description">{edge.description}</p>}
+                </li>
+              })}</ul></>}
+            </section>}
             {!missing && implementation && <section>
               <h2>選択したステップの実装</h2>
               <a href={implementation.href} title="VS Code で開く">{implementation.label}</a>
             </section>}
             {!missing && target && Object.hasOwn(library.documents, target) && <>
-            <div className="item-actions">
+            {!library.readOnly && <div className="item-actions">
               <button onClick={() => setEditing(target)}>Markdown を編集</button>
               <button onClick={() => setCatalogue({ mode: 'remove', kind: 'feature', file: target,
                 label: library.features[target]?.name ?? target.split('/').at(-1) ?? target,
@@ -221,8 +249,8 @@ export default function WorkflowMap() {
                   [...library.workflows, ...Object.values(library.featureFlows)].some(item =>
                     item.file !== target && item.links.some(link => link.file === target)),
               })}>機能を削除</button>
-            </div>
-            {linkFor(step) && <a href={pageUrl('feature', target || '')}>機能ページを開く</a>}<p className="document-location">{target?.split('/').slice(1, -1).join(' › ')}</p>
+            </div>}
+            {linkFor(step) && <a href={pageUrl('feature', target)}>{library.features[target]?.name ?? target.split('/').at(-1)?.replace(/\.md$/, '')}</a>}<p className="document-location">{target?.split('/').slice(1, -1).join(' › ')}</p>
             {operations.length > 0 && <section><h2>データ操作</h2><ul>
               {operations.map((item, index) => <li key={index}>
                 {Object.hasOwn(library.data, item.dataId) ? <a href={pageUrl('data', item.dataId)}>{library.data[item.dataId].name}</a> : <span>未登録のデータ · {item.dataId}</span>}
@@ -253,7 +281,7 @@ export default function WorkflowMap() {
             <h2>この機能を使う業務</h2>
             {library.workflows.flatMap(item => item.links.filter(link => link.file === target).map(link =>
               <a className="backlink" key={item.file + ':' + link.step} href={pageUrl('workflow', item.file, link.step)}>
-                {item.title} › {item.atlas.steps.find(step => step.id === link.step)?.label ?? link.step}
+                {item.title} › {item.atlas.steps.find(step => step.id === link.step)?.label ?? library.features[target]?.name ?? link.step}
               </a>))}
           </>}</aside>
         </div>}
