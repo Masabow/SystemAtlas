@@ -118,3 +118,22 @@ aside article img { max-width: 100%; }
 .system-list details a { display: block; margin-top: 4px; }
 .catalogue-notice { overflow-wrap: anywhere; }
 .item-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+
+.top .item-actions { margin-bottom: 0; }
+.top kbd { font-size: .75rem; color: #485a72; }
+button:disabled { cursor: default; opacity: .55; }
+.search-heading, .atlas-search form { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.search-heading h2 { margin: 0; }
+.atlas-search form { margin-top: 12px; }
+.atlas-search input { flex: 1; min-width: 0; }
+.search-results, .step-list { list-style: none; padding: 0; }
+.search-results { max-height: 52dvh; overflow: auto; }
+.search-results li { border-bottom: 1px solid #d9e1ed; }
+.search-results a { display: block; padding: 9px 4px; color: #134b84; overflow-wrap: anywhere; }
+.search-results small { display: inline-block; min-width: 5em; color: #485a72; }
+.search-results span { display: block; color: #485a72; font-size: .85rem; }
+.step-list li { display: flex; gap: 8px; margin-bottom: 5px; align-items: start; }
+.step-list li > :first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
+.step-list code { font-size: .85rem; color: #485a72; }
+.large-flow .atlas-diagram { height: 55vh; min-height: 340px; }
+.large-flow button[aria-pressed="true"] { background: #dcecf9; border-color: #5480a3; }

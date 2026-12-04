@@ -1,28 +1,29 @@
+import { useMemo } from 'react'
 import dagre from '@dagrejs/dagre'
 import { Background, Controls, MarkerType, ReactFlow, Position, type Node, type Edge } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import type { FlowLibrary, Workflow } from '../server/flows.ts'
+import type { Workflow } from '../server/flows.ts'
+import type { FlowIndex } from '../server/snapshot.ts'
+import { groupBy } from './navigation.ts'
 import { stepTitle } from './step-title.ts'
 import { externalCalls } from './external-calls.ts'
 
-export function AtlasDiagram({ flow, library, selected, select, follow }: {
-  flow: Workflow; library: FlowLibrary; selected: string; select: (id: string) => void; follow: (id: string) => void
-}) {
+function layout(flow: Workflow, library: FlowIndex, crud: ReturnType<typeof crudGroups>, callsBySource: ReturnType<typeof callGroups>) {
   const graph = new dagre.graphlib.Graph({ multigraph: true }).setGraph({ rankdir: 'TB', nodesep: 32, ranksep: 65 })
   graph.setDefaultEdgeLabel(() => ({}))
-  const business = library.workflows.includes(flow)
+  const business = flow.file.startsWith('業務/')
+  const files = new Map(flow.links.map(link => [link.step, link.file]))
+  const stepOperations = groupBy(crud.get(flow.file) ?? [], item => item.step ?? '')
   const cards = flow.atlas.steps.map(step => {
-    const file = flow.links.find(link => link.step === step.id)?.file
-    const title = stepTitle(step, flow, library)
-    const operations = library.crud.filter(item =>
-      (item.featureFile === flow.file && item.step === step.id) ||
-      (item.featureFile === file && file !== flow.file))
+    const file = files.get(step.id)
+    const title = stepTitle(step, flow, library, files)
+    const operations = [...(stepOperations.get(step.id) ?? []), ...(file && file !== flow.file ? crud.get(file) ?? [] : [])]
     const badges = [...new Set(operations.map(item => {
       const verb = { create: 'C 作成', read: 'R 参照', update: 'U 更新', delete: 'D 削除' }[item.operation]
       return `${verb} · ${library.data[item.dataId]?.name ?? item.dataId}`
     }))]
     const feature = business && file ? library.features[file] : undefined
-    const calls = business && file ? [...externalCalls(file, library)] : []
+    const calls = business && file ? [...externalCalls(file, { features: library.features, calls: callsBySource.get(file) ?? [] })] : []
     const width = feature ? 250 : 180
     const height = feature ? 92 + calls.length * 22 + (badges.length ? 18 : 0) : 60
     graph.setNode(step.id, { width, height })
@@ -52,7 +53,7 @@ export function AtlasDiagram({ flow, library, selected, select, follow }: {
   const nodes: Node[] = cards.map(({ step, title, feature, calls, width, height, badges, unresolved }) => {
     const { x, y } = graph.node(step.id)
     return {
-      id: step.id, selected: selected === step.id, position: { x: x - width / 2, y: y - height / 2 },
+      id: step.id, position: { x: x - width / 2, y: y - height / 2 },
       className: step.type === 'decision' ? 'atlas-decision' : undefined,
       style: { width, height, display: 'grid', placeItems: 'center' },
       sourcePosition: Position.Bottom, targetPosition: Position.Top,
@@ -69,12 +70,31 @@ export function AtlasDiagram({ flow, library, selected, select, follow }: {
       </div> },
     }
   })
+  return { nodes, edges }
+}
+
+const crudGroups = (library: FlowIndex) => groupBy(library.crud, item => item.featureFile)
+const callGroups = (library: FlowIndex) => groupBy(library.calls, item => item.from)
+const groups = new WeakMap<FlowIndex, { crud: ReturnType<typeof crudGroups>; calls: ReturnType<typeof callGroups> }>()
+
+export function AtlasDiagram({ flow, library, selected, select, follow }: {
+  flow: Workflow; library: FlowIndex; selected: string; select: (id: string) => void; follow: (id: string) => void
+}) {
+  const { nodes, edges } = useMemo(() => {
+    let indexed = groups.get(library)
+    if (!indexed) {
+      indexed = { crud: crudGroups(library), calls: callGroups(library) }
+      groups.set(library, indexed)
+    }
+    return layout(flow, library, indexed.crud, indexed.calls)
+  }, [flow, library])
+  const visibleNodes = useMemo(() => nodes.map(node => ({ ...node, selected: selected === node.id })), [nodes, selected])
   return <section className="atlas-diagram" aria-label="フロー図" onDoubleClickCapture={event => {
       const node = event.target instanceof Element && event.target.closest('.react-flow__node[data-id]')
       const id = node && node.getAttribute('data-id')
       if (id) follow(id)
     }}>
-    <ReactFlow nodes={nodes} edges={edges} fitView minZoom={0.15} maxZoom={2}
+    <ReactFlow nodes={visibleNodes} edges={edges} onlyRenderVisibleElements fitView minZoom={0.15} maxZoom={2}
       nodesDraggable={false} nodesConnectable={false} onNodeClick={(_, node) => select(node.id)}
      >
       <Background /><Controls showInteractive={false} />

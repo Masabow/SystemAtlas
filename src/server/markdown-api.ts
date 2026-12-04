@@ -72,7 +72,7 @@ async function saveDocument(dataDirectory: string, file: string, draft: Record<s
   }
 }
 
-export async function markdownApi(dataDirectory: string, request: IncomingMessage, response: ServerResponse, next: () => void) {
+export async function markdownApi(dataDirectory: string, request: IncomingMessage, response: ServerResponse, next: () => void, changed: () => void = () => {}) {
   const path = request.url?.split('?')[0]
   if (path !== '/api/markdown' && path !== '/api/catalogue') return next()
   const catalogue = path === '/api/catalogue'
@@ -103,9 +103,11 @@ export async function markdownApi(dataDirectory: string, request: IncomingMessag
     if (catalogue) {
       const add = request.method === 'POST'
       const result = add ? await mutate(() => addItem(dataDirectory, input)) : await mutate(() => removeItem(dataDirectory, input))
+      changed()
       response.writeHead(add ? 201 : 200).end(JSON.stringify(result))
     } else {
       await mutate(() => saveDocument(dataDirectory, file, input))
+      changed()
       response.writeHead(204).end()
     }
   } catch (error) {
